@@ -153,7 +153,11 @@
       const k=lastKm(); st.className="status free";
       st.innerHTML='<div class="dot"></div><div><b>Carro disponível</b><span>'+(k!=null?'Último KM registrado: '+fmtKm(k):'Nenhum registro ainda')+'</span></div>';
     }
-    if(online===false && ultimaSync){ st.querySelector("span").textContent += " · dados de "+horaTxt(ultimaSync); }
+    if(!loaded && ultimaSync){
+      // ainda não conseguiu falar com a planilha nesta abertura: deixa claro que é informação guardada
+      st.querySelector("span").textContent += " · " + (online===false ? "sem conexão, " : "atualizando… ") + "dados de "+horaTxt(ultimaSync);
+      if(!st.querySelector(".atz")){ const b=document.createElement("button"); b.type="button"; b.className="btn ghost atz"; b.textContent="Atualizar"; b.style.marginLeft="auto"; b.addEventListener("click",()=>{ online=null; renderAll(); sincronizar(); }); st.appendChild(b); }
+    }
   }
   function renderSaidaHints(){
     const k=lastKm(), regs=registros();
@@ -247,8 +251,9 @@
   async function baixar(){
     try{
       if(navigator.onLine===false) throw new Error("offline");
-      const r = await fetchT(API+"?api=listar&t="+Date.now(), {}, 12000);
-      const j = await r.json();
+      let j;
+      try{ j = await fetchT(API+"?api=listar&t="+Date.now(), {}, 30000).then(r=>r.json()); }
+      catch(e){ if(navigator.onLine===false) throw e; j = await fetchT(API+"?api=listar&t="+Date.now(), {}, 30000).then(r=>r.json()); } // sinal fraco: tenta de novo
       if(j && j.ok){ servidor=j.registros||[]; ultimaSync=Date.now(); gravar(K_CACHE,{registros:servidor, quando:ultimaSync, aviso:j.aviso||"", agenda:j.agenda||[]}); online=true; loaded=true; }
     }catch(e){ online=false; }
   }
