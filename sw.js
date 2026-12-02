@@ -1,11 +1,16 @@
 // Guarda o app no celular para abrir sem internet
 // e, no Android, envia os registros guardados mesmo com o app fechado.
-const CACHE = 'uso-carro-v10';
+const CACHE = 'uso-carro-v11';
 const ARQUIVOS = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const API = "https://script.google.com/macros/s/AKfycbzTmmkG8GP5tURbAXGbt9yafDcZkEu2s3BHfEJZAv3t9O-scNglmxffl5cfTcA5TOA5/exec";
 
+// Instala a versão nova inteira de uma vez (sem pegar nada do cache do navegador)
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => Promise.all(ARQUIVOS.map(a => fetch(a, { cache: 'reload' }).then(r => { if (!r.ok) throw new Error(a); return c.put(a, r); }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -15,15 +20,17 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Abre SEMPRE pela cópia guardada no celular (instantâneo, com ou sem sinal).
+// Atualizações chegam quando este arquivo muda de versão (CACHE acima).
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return; // planilha do Google vai direto
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return; // planilha do Google vai direto
+  const chave = req.mode === 'navigate' ? './index.html' : req;
   e.respondWith(
-    fetch(e.request).then(r => {
-      const copia = r.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copia));
-      return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
+    caches.open(CACHE).then(c => c.match(chave, { ignoreSearch: true }).then(r => r ||
+      fetch(req).then(resp => { if (resp.ok) c.put(req, resp.clone()); return resp; })
+        .catch(() => c.match('./index.html'))
+    ))
   );
 });
 

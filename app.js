@@ -1,4 +1,9 @@
 (function(){
+  // fetch com tempo limite: sinal fraco não pode travar o app
+  function fetchT(url, opt, ms){
+    const c = new AbortController(), t = setTimeout(()=>c.abort(), ms||15000);
+    return fetch(url, Object.assign({}, opt||{}, {signal:c.signal})).finally(()=>clearTimeout(t));
+  }
   const API = "https://script.google.com/macros/s/AKfycbzTmmkG8GP5tURbAXGbt9yafDcZkEu2s3BHfEJZAv3t9O-scNglmxffl5cfTcA5TOA5/exec";
   const K_FILA="usoCarroFila", K_CACHE="usoCarroCache", K_FALHAS="usoCarroFalhas", K_NOME="usoCarroNome";
   const $ = id => document.getElementById(id);
@@ -220,7 +225,8 @@
         const it=fila()[0];
         let resp;
         try{
-          const r = await fetch(API, { method:"POST", body: JSON.stringify(it), headers:{ "Content-Type":"text/plain;charset=utf-8" } });
+          if(navigator.onLine===false) throw new Error("offline");
+          const r = await fetchT(API, { method:"POST", body: JSON.stringify(it), headers:{ "Content-Type":"text/plain;charset=utf-8" } }, 25000);
           resp = await r.json();
         }catch(e){ online=false; break; }
         online=true;
@@ -240,7 +246,8 @@
   }
   async function baixar(){
     try{
-      const r = await fetch(API+"?api=listar&t="+Date.now());
+      if(navigator.onLine===false) throw new Error("offline");
+      const r = await fetchT(API+"?api=listar&t="+Date.now(), {}, 12000);
       const j = await r.json();
       if(j && j.ok){ servidor=j.registros||[]; ultimaSync=Date.now(); gravar(K_CACHE,{registros:servidor, quando:ultimaSync, aviso:j.aviso||"", agenda:j.agenda||[]}); online=true; loaded=true; }
     }catch(e){ online=false; }
@@ -325,7 +332,7 @@
   const brParaIso = s => { const m=String(s||"").match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m? m[3]+"-"+m[2]+"-"+m[1] : ""; };
   const reais = n => (n==null||n==="")?"":Number(n).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
   async function admApi(corpo){
-    const r = await fetch(API, { method:"POST", body: JSON.stringify(corpo), headers:{ "Content-Type":"text/plain;charset=utf-8" } });
+    const r = await fetchT(API, { method:"POST", body: JSON.stringify(corpo), headers:{ "Content-Type":"text/plain;charset=utf-8" } }, 25000);
     const j = await r.json();
     if(!j.ok && j.erro==="SESSAO"){ gravar(K_ADM_TOKEN,""); admDados=null; throw new Error("Sessão expirada. Entre de novo."); }
     if(!j.ok) throw new Error(j.erro||"Erro desconhecido");
@@ -491,7 +498,7 @@
     const ch=agChaves(), chave=ch[id], tk=ler(K_ADM_TOKEN,"");
     try{
       const corpo = chave ? {acao:"cancelarReserva", id, chave} : {acao:"admCancelarReserva", id, token:tk};
-      const resp=await fetch(API,{method:"POST",body:JSON.stringify(corpo),headers:{"Content-Type":"text/plain;charset=utf-8"}}).then(x=>x.json());
+      const resp=await fetchT(API,{method:"POST",body:JSON.stringify(corpo),headers:{"Content-Type":"text/plain;charset=utf-8"}}).then(x=>x.json());
       if(!resp.ok) throw new Error(resp.erro==="SESSAO"?"Entre de novo na área restrita para cancelar.":(resp.erro||"Erro"));
       delete ch[id]; gravar(K_AG_CHAVES,ch);
       const z=txtReserva(r,true); abrirZap(z);
@@ -517,7 +524,7 @@
     const d={ id:uid(), chave:rnd(), nome, data, inicio:ini, fim, destino, finalidade:fin };
     $("a_btn").disabled=true;
     try{
-      const resp=await fetch(API,{method:"POST",body:JSON.stringify({acao:"reservar", dados:d}),headers:{"Content-Type":"text/plain;charset=utf-8"}}).then(x=>x.json());
+      const resp=await fetchT(API,{method:"POST",body:JSON.stringify({acao:"reservar", dados:d}),headers:{"Content-Type":"text/plain;charset=utf-8"}},25000).then(x=>x.json());
       if(!resp.ok) throw new Error(resp.erro||"Erro");
       const ch=agChaves(); ch[d.id]=d.chave; gravar(K_AG_CHAVES,ch); gravar(K_NOME,nome);
       const z=txtReserva(d,false); abrirZap(z);
