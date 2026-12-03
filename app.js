@@ -47,6 +47,40 @@
 
   // ---------- aviso no WhatsApp ----------
   const ZAP = "5512985997740";
+  // ---------- WhatsApp: sem internet o WhatsApp não abre a conversa, então o aviso fica pendente ----------
+  const K_ZAP="usoCarroZapPend";
+  const zapPend = () => ler(K_ZAP, []);
+  const semInternet = () => online===false || navigator.onLine===false;
+  function guardarZap(texto){
+    const l=zapPend(); if(!l.some(x=>x.texto===texto)){ l.push({ texto, quando:Date.now() }); gravar(K_ZAP,l); }
+  }
+  function tirarZap(texto){ gravar(K_ZAP, zapPend().filter(x=>x.texto!==texto)); }
+  function avisoZap(texto){ // chamado depois de registrar: abre o WhatsApp ou deixa pendente
+    if(semInternet()){ guardarZap(texto); return false; }
+    abrirZap(texto); return true;
+  }
+  function renderZapPend(){
+    let el=$("zapPend");
+    if(!el){ el=document.createElement("div"); el.id="zapPend"; $("falhas").parentNode.insertBefore(el, $("falhas")); }
+    const l=zapPend();
+    if(!l.length){ el.className="hidden"; el.innerHTML=""; return; }
+    if(semInternet()){
+      el.className="conn off";
+      el.textContent="📲 "+l.length+" aviso(s) de WhatsApp pendente(s). Quando a internet voltar, aparece aqui o botão para enviar.";
+      return;
+    }
+    el.className="zappend";
+    el.innerHTML='<b>📲 Aviso de WhatsApp pendente</b><div class="sub2">Foi registrado sem internet. Envie agora para a administração:</div>';
+    l.forEach(x=>{
+      const d=document.createElement("div"); d.className="zp";
+      const tx=document.createElement("div"); tx.textContent=x.texto.split("\n").slice(0,3).join(" · ").replace(/\*/g,"");
+      const b=document.createElement("button"); b.type="button"; b.className="btn zap"; b.textContent="Enviar no WhatsApp";
+      b.addEventListener("click",()=>{ abrirZap(x.texto); tirarZap(x.texto); renderAll(); });
+      const n=document.createElement("button"); n.type="button"; n.className="btn ghost"; n.textContent="Já enviei";
+      n.addEventListener("click",()=>{ tirarZap(x.texto); renderAll(); });
+      d.appendChild(tx); d.appendChild(b); d.appendChild(n); el.appendChild(d);
+    });
+  }
   function abrirZap(texto){
     const t = encodeURIComponent(texto);
     const web = "https://wa.me/"+ZAP+"?text="+t;
@@ -61,7 +95,7 @@
   }
   function botaoZap(el, texto){
     const b=document.createElement("button"); b.type="button"; b.className="btn zap"; b.textContent="Enviar aviso no WhatsApp";
-    b.addEventListener("click",()=>abrirZap(texto)); el.appendChild(document.createElement("br")); el.appendChild(b);
+    b.addEventListener("click",()=>{ if(semInternet()){ guardarZap(texto); renderAll(); showMsg(el,"warn","Sem internet o WhatsApp não abre a conversa. O aviso ficou pendente e aparece no topo para enviar quando a internet voltar."); return; } abrirZap(texto); tirarZap(texto); renderAll(); }); el.appendChild(document.createElement("br")); el.appendChild(b);
   }
   function txtSaida(d){
     return "🚗 *SAÍDA DO CARRO*\nNome: "+d.nome+"\nDestino: "+d.destino+"\nFinalidade: "+d.finalidade+
@@ -214,7 +248,7 @@
   $("f_nome").addEventListener("input",renderLista);
   $("btnAtualizar").addEventListener("click",()=>sincronizar());
 
-  function renderAll(){ renderAvisoManut(); renderAgenda(); renderConexao(); renderStatus(); renderSaidaHints(); renderAbertos(); renderLista(); }
+  function renderAll(){ renderZapPend(); renderAvisoManut(); renderAgenda(); renderConexao(); renderStatus(); renderSaidaHints(); renderAbertos(); renderLista(); }
 
   // ---------- comunicação com a planilha ----------
   function resumo(it){
@@ -297,12 +331,12 @@
       nivelSaida: seg.s_comb==="Não completo"?$("s_nivel").value:"", obsSaida:$("s_obs").value.trim(), regTs:Date.now() };
     const zS=txtSaida(dS);
     colocarNaFila({ acao:"saida", dados:dS });
-    abrirZap(zS);
+    const zapOk = avisoZap(zS);
     gravar(K_NOME,nome);
     $("s_destino").value=""; $("s_finalidade").value=""; $("s_outro").value=""; $("s_outroBox").classList.add("hidden");
     $("s_obs").value=""; $("s_km").value=""; resetSeg("s_comb"); defaultsSaida(); renderAll();
     showMsg(m,"ok", semNet ? "Saída guardada no celular. "+AVISO_ENVIO : "Saída registrada. Boa viagem! Na volta, registre a chegada na aba Chegada.");
-    botaoZap(m, zS);
+    if(zapOk) botaoZap(m, zS); else m.appendChild(document.createTextNode(" 📲 O aviso do WhatsApp ficou pendente: quando a internet voltar, aparece um botão verde no topo do app para enviar."));
   });
 
   // ---------- CHEGADA ----------
@@ -323,10 +357,10 @@
       kmFinal:Number(km), combChegada:seg.c_comb, nivelChegada: seg.c_comb==="Não completo"?$("c_nivel").value:"", obsChegada:$("c_obs").value.trim(), regTs:Date.now() };
     const zC=txtChegada(r,dC);
     colocarNaFila({ acao:"chegada", id:r.id, dados:dC });
-    abrirZap(zC);
+    const zapOk = avisoZap(zC);
     $("c_km").value=""; $("c_obs").value=""; resetSeg("c_comb"); $("formChegada").classList.add("hidden"); renderAll();
     showMsg(m,"ok", semNet ? "Chegada guardada no celular ("+fmtKm(rod)+" km). "+AVISO_ENVIO : "Chegada registrada: "+fmtKm(rod)+" km rodados. Obrigado!");
-    botaoZap(m, zC);
+    if(zapOk) botaoZap(m, zC); else m.appendChild(document.createTextNode(" 📲 O aviso do WhatsApp ficou pendente: quando a internet voltar, aparece um botão verde no topo do app para enviar."));
   });
 
 
