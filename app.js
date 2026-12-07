@@ -46,7 +46,7 @@
 
 
   // ---------- aviso no WhatsApp ----------
-  const ZAP = "5512985997740";
+  const ZAP = "5512985997740", ZAP_TXT = "(12) 98599-7740";
   // ---------- WhatsApp: sem internet o WhatsApp não abre a conversa, então o aviso fica pendente ----------
   const K_ZAP="usoCarroZapPend";
   const zapPend = () => ler(K_ZAP, []);
@@ -66,7 +66,7 @@
     if(!l.length){ el.className="hidden"; el.innerHTML=""; return; }
     if(semInternet()){
       el.className="conn off";
-      el.textContent="📲 "+l.length+" aviso(s) de WhatsApp pendente(s). Quando a internet voltar, aparece aqui o botão para enviar.";
+      el.textContent="📲 "+l.length+" aviso(s) de WhatsApp guardado(s). Sem sinal o WhatsApp não envia: quando o sinal voltar, aparece aqui o botão verde para enviar.";
       return;
     }
     el.className="zappend";
@@ -78,24 +78,41 @@
       b.addEventListener("click",()=>{ abrirZap(x.texto); tirarZap(x.texto); renderAll(); });
       const n=document.createElement("button"); n.type="button"; n.className="btn ghost"; n.textContent="Já enviei";
       n.addEventListener("click",()=>{ tirarZap(x.texto); renderAll(); });
-      d.appendChild(tx); d.appendChild(b); d.appendChild(n); el.appendChild(d);
+      d.appendChild(tx);
+      d.appendChild(b);
+      if(navigator.share){ const sh=document.createElement("button"); sh.type="button"; sh.className="btn share"; sh.textContent="Não abriu? Compartilhar"; sh.addEventListener("click",()=>compartilharZap(x.texto)); d.appendChild(sh); }
+      d.appendChild(n); el.appendChild(d);
     });
   }
   function abrirZap(texto){
     const t = encodeURIComponent(texto);
     const web = "https://wa.me/"+ZAP+"?text="+t;
-    // Android: abre sempre o WhatsApp Business (número profissional); se não tiver o Business, cai no WhatsApp comum
+    // Android: mesmo link wa.me (o que funciona), entregue direto ao WhatsApp Business; sem o Business, abre o wa.me normal
     const app = /Android/i.test(navigator.userAgent)
-      ? "intent://send?phone="+ZAP+"&text="+t+"#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url="+encodeURIComponent(web)+";end"
-      : "whatsapp://send?phone="+ZAP+"&text="+t;
+      ? "intent://wa.me/"+ZAP+"?text="+t+"#Intent;scheme=https;package=com.whatsapp.w4b;S.browser_fallback_url="+encodeURIComponent(web)+";end"
+      : "whatsapp://send?phone="+ZAP+"&text="+t; // iPhone: como antes
     let saiu = false; const marca = ()=>{ saiu = true; };
     document.addEventListener("visibilitychange", marca, { once:true });
     window.location.href = app; // abre o WhatsApp direto (funciona sem internet: a mensagem fica na fila do WhatsApp)
     setTimeout(()=>{ if(!saiu && !document.hidden) window.open(web, "_blank"); }, 1500);
   }
+  // Compartilhar: abre a lista de apps -> WhatsApp Business -> conversa da Administração.
+  // Não precisa conferir o número na internet; sem sinal, o WhatsApp guarda e envia depois.
+  function compartilharZap(texto){
+    if(navigator.share){ navigator.share({ text: texto }).then(()=>{ tirarZap(texto); renderAll(); }).catch(()=>{}); return true; }
+    abrirZap(texto); return false;
+  }
+  function botaoShare(el, texto, rotulo){
+    if(!navigator.share) return;
+    const b=document.createElement("button"); b.type="button"; b.className="btn share"; b.textContent=rotulo||"Não abriu a conversa? Compartilhar pelo WhatsApp";
+    b.addEventListener("click",()=>compartilharZap(texto)); el.appendChild(b);
+    const d=document.createElement("div"); d.className="dica"; d.textContent="Escolha WhatsApp Business e a conversa da Administração ("+ZAP_TXT+").";
+    el.appendChild(d);
+  }
   function botaoZap(el, texto){
     const b=document.createElement("button"); b.type="button"; b.className="btn zap"; b.textContent="Enviar aviso no WhatsApp";
     b.addEventListener("click",()=>{ if(semInternet()){ guardarZap(texto); renderAll(); showMsg(el,"warn","Sem internet o WhatsApp não abre a conversa. O aviso ficou pendente e aparece no topo para enviar quando a internet voltar."); return; } abrirZap(texto); tirarZap(texto); renderAll(); }); el.appendChild(document.createElement("br")); el.appendChild(b);
+    botaoShare(el, texto);
   }
   function txtSaida(d){
     return "🚗 *SAÍDA DO CARRO*\nNome: "+d.nome+"\nDestino: "+d.destino+"\nFinalidade: "+d.finalidade+
@@ -336,7 +353,7 @@
     $("s_destino").value=""; $("s_finalidade").value=""; $("s_outro").value=""; $("s_outroBox").classList.add("hidden");
     $("s_obs").value=""; $("s_km").value=""; resetSeg("s_comb"); defaultsSaida(); renderAll();
     showMsg(m,"ok", semNet ? "Saída guardada no celular. "+AVISO_ENVIO : "Saída registrada. Boa viagem! Na volta, registre a chegada na aba Chegada.");
-    if(zapOk) botaoZap(m, zS); else m.appendChild(document.createTextNode(" 📲 O aviso do WhatsApp ficou pendente: quando a internet voltar, aparece um botão verde no topo do app para enviar."));
+    if(zapOk) botaoZap(m, zS); else m.appendChild(document.createTextNode(" 📲 Sem sinal o WhatsApp não envia. O aviso ficou guardado: quando o sinal voltar, abra o app e toque no botão verde no topo."));
   });
 
   // ---------- CHEGADA ----------
@@ -360,7 +377,7 @@
     const zapOk = avisoZap(zC);
     $("c_km").value=""; $("c_obs").value=""; resetSeg("c_comb"); $("formChegada").classList.add("hidden"); renderAll();
     showMsg(m,"ok", semNet ? "Chegada guardada no celular ("+fmtKm(rod)+" km). "+AVISO_ENVIO : "Chegada registrada: "+fmtKm(rod)+" km rodados. Obrigado!");
-    if(zapOk) botaoZap(m, zC); else m.appendChild(document.createTextNode(" 📲 O aviso do WhatsApp ficou pendente: quando a internet voltar, aparece um botão verde no topo do app para enviar."));
+    if(zapOk) botaoZap(m, zC); else m.appendChild(document.createTextNode(" 📲 Sem sinal o WhatsApp não envia. O aviso ficou guardado: quando o sinal voltar, abra o app e toque no botão verde no topo."));
   });
 
 
